@@ -1,7 +1,4 @@
-streamlit-mic-recorder
-wikipedia
-The web app code
-This replaces main.py. Voice input uses the browser's own speech recognition through the mic button, and replies are spoken by the browser's speech synthesis.
+
 import datetime
 import json
 import random
