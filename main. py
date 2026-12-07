@@ -1,0 +1,124 @@
+streamlit-mic-recorder
+wikipedia
+The web app code
+This replaces main.py. Voice input uses the browser's own speech recognition through the mic button, and replies are spoken by the browser's speech synthesis.
+import datetime
+import json
+import random
+import urllib.parse
+
+import streamlit as st
+import streamlit.components.v1 as components
+import wikipedia
+from streamlit_mic_recorder import speech_to_text
+
+st.set_page_config(page_title="Jarvis", page_icon="🤖")
+st.title("🤖 Jarvis")
+st.caption("Type a command or tap the mic and speak.")
+
+JOKES = [
+    "Why do programmers prefer dark mode? Because light attracts bugs.",
+    "I would tell you a UDP joke, but you might not get it.",
+    "There are only 10 kinds of people: those who understand binary and those who don't.",
+]
+
+SITES = {
+    "youtube": "https://www.youtube.com",
+    "google": "https://www.google.com",
+    "github": "https://www.github.com",
+    "gmail": "https://mail.google.com",
+    "maps": "https://maps.google.com",
+}
+
+
+def speak_in_browser(text):
+    """Make the browser read the reply out loud."""
+    safe = json.dumps(text)
+    components.html(
+        f"""
+        <script>
+          const u = new SpeechSynthesisUtterance({safe});
+          u.rate = 1.0;
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(u);
+        </script>
+        """,
+        height=0,
+    )
+
+
+def handle(command):
+    """Returns (reply text, optional link)."""
+    command = command.lower().strip()
+    link = None
+
+    if not command:
+        return "I didn't catch that.", link
+
+    if "time" in command:
+        reply = "It is " + datetime.datetime.now().strftime("%I:%M %p") + "."
+    elif "date" in command or "day is it" in command:
+        reply = "Today is " + datetime.datetime.now().strftime("%A, %B %d, %Y") + "."
+    elif command.startswith("search "):
+        query = command.replace("search", "", 1).strip()
+        link = "https://www.google.com/search?q=" + urllib.parse.quote_plus(query)
+        reply = f"Here is a search for {query}."
+    elif command.startswith(("wikipedia ", "who is ", "what is ")):
+        topic = command.split(" ", 1)[1] if command.startswith("wikipedia ") else command.split(" ", 2)[2]
+        try:
+            reply = wikipedia.summary(topic, sentences=2)
+        except Exception:
+            reply = "I couldn't find that on Wikipedia."
+    elif command.startswith("open "):
+        name = command.replace("open", "", 1).strip()
+        if name in SITES:
+            link = SITES[name]
+            reply = f"Here is {name}."
+        else:
+            reply = f"I can only open these sites: {', '.join(SITES)}."
+    elif "joke" in command:
+        reply = random.choice(JOKES)
+    elif "hello" in command or "hi jarvis" in command:
+        reply = "Hello! How can I help?"
+    else:
+        reply = "Sorry, I don't know how to do that yet."
+
+    return reply, link
+
+
+if "history" not in st.session_state:
+    st.session_state.history = []
+    st.session_state.last_voice = None
+
+speak_replies = st.toggle("Speak replies out loud", value=True)
+
+st.write("Tap to talk:")
+voice_text = speech_to_text(
+    language="en",
+    start_prompt="🎤 Start listening",
+    stop_prompt="⏹ Stop",
+    just_once=True,
+    key="mic",
+)
+
+typed_text = st.chat_input("Type a command, like 'what time is it'")
+
+command = None
+if typed_text:
+    command = typed_text
+elif voice_text and voice_text != st.session_state.last_voice:
+    st.session_state.last_voice = voice_text
+    command = voice_text
+
+if command:
+    reply, link = handle(command)
+    st.session_state.history.append(("user", command, None))
+    st.session_state.history.append(("jarvis", reply, link))
+    if speak_replies:
+        speak_in_browser(reply)
+
+for who, text, link in st.session_state.history:
+    with st.chat_message("user" if who == "user" else "assistant"):
+        st.write(text)
+        if link:
+            st.link_button("Open link", link)
